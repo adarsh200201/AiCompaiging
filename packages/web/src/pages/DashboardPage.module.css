@@ -1,0 +1,112 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  animation: fadeIn 0.3s ease;
+}
+
+.header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.header h1 { margin-bottom: 4px; }
+.header p { color: var(--color-text-muted); font-size: 0.9rem; }
+
+.statsGrid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 16px;
+}
+
+.statHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+
+.statIcon {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.primary { background: rgba(99, 102, 241, 0.15); color: var(--color-primary-light); }
+.accent  { background: rgba(6, 182, 212, 0.15);  color: var(--color-accent); }
+.purple  { background: rgba(168, 85, 247, 0.15); color: var(--color-purple); }
+.success { background: rgba(16, 185, 129, 0.15); color: var(--color-success); }
+
+.delta {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--color-success);
+  background: rgba(16, 185, 129, 0.1);
+  padding: 3px 8px;
+  border-radius: var(--radius-full);
+}
+
+.statValue {
+  font-family: var(--font-display);
+  font-size: 1.875rem;
+  font-weight: 800;
+  color: var(--color-text-primary);
+  line-height: 1;
+  margin-bottom: 6px;
+}
+
+.statLabel {
+  font-size: 0.8rem;
+  color: var(--color-text-muted);
+  font-weight: 500;
+}
+
+.chartCard { padding: 24px; }
+
+.chartHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  margin-bottom: 24px;
+}
+
+.legend {
+  display: flex;
+  gap: 16px;
+}
+
+.legendItem {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--color-text-muted);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.legendItem::before {
+  content: '';
+  width: 10px;
+  height: 3px;
+  border-radius: 2px;
+}
+
+.legendItem[data-color="primary"]::before { background: var(--color-primary); }
+.legendItem[data-color="accent"]::before  { background: var(--color-accent); }
+.legendItem[data-color="success"]::before { background: var(--color-success); }
+
+@media (max-width: 1024px) {
+  .statsGrid { grid-template-columns: repeat(2, 1fr); }
+}
+
+@media (max-width: 640px) {
+  .statsGrid { grid-template-columns: 1fr; }
+  .header { flex-direction: column; gap: 16px; }
+}

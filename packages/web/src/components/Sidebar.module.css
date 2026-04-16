@@ -1,0 +1,145 @@
+.sidebar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  height: 100vh;
+  width: var(--sidebar-width);
+  background: var(--color-surface);
+  border-right: 1px solid var(--color-border);
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  transition: width var(--transition-base);
+  z-index: 100;
+  overflow: hidden;
+}
+
+.sidebar.collapsed {
+  width: 70px;
+}
+
+/* Logo */
+.logo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 20px 20px;
+  border-bottom: 1px solid var(--color-border);
+  height: var(--header-height);
+  overflow: hidden;
+}
+
+.logoIcon {
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  background: linear-gradient(135deg, var(--color-primary), var(--color-accent));
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  box-shadow: 0 4px 12px var(--color-primary-glow);
+}
+
+.logoText {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 1.125rem;
+  color: var(--color-text-primary);
+  white-space: nowrap;
+}
+
+/* Navigation */
+.nav {
+  flex: 1;
+  padding: 16px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+.navItem {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 14px;
+  border-radius: var(--radius-md);
+  color: var(--color-text-muted);
+  font-size: 0.9rem;
+  font-weight: 500;
+  text-decoration: none;
+  transition: all var(--transition-fast);
+  position: relative;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.navItem:hover {
+  background: var(--color-surface-2);
+  color: var(--color-text-secondary);
+}
+
+.navItem.active {
+  background: var(--color-primary-glow);
+  color: var(--color-primary-light);
+}
+
+.navItem.active .navIcon {
+  color: var(--color-primary-light);
+}
+
+.navIndicator {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 3px;
+  height: 0;
+  background: var(--color-primary);
+  border-radius: 2px 0 0 2px;
+  transition: height var(--transition-fast);
+}
+
+.navItem.active .navIndicator {
+  height: 20px;
+}
+
+.navIcon {
+  flex-shrink: 0;
+  transition: color var(--transition-fast);
+}
+
+.navLabel {
+  flex: 1;
+}
+
+/* Toggle button */
+.toggleBtn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 12px 18px 18px;
+  padding: 8px;
+  background: var(--color-surface-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  color: var(--color-text-muted);
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.toggleBtn:hover {
+  background: var(--color-surface-3);
+  color: var(--color-text-secondary);
+}
+
+.toggleIcon {
+  transition: transform var(--transition-base);
+}
+
+.toggleIcon.rotated {
+  transform: rotate(180deg);
+}

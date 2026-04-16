@@ -1,0 +1,18 @@
+{
+  "preset": "ts-jest",
+  "testEnvironment": "node",
+  "roots": ["<rootDir>/tests"],
+  "moduleNameMapper": {
+    "@campaign/shared/(.*)": "<rootDir>/../shared/src/$1",
+    "@campaign/shared": "<rootDir>/../shared/src/index.ts"
+  },
+  "collectCoverageFrom": [
+    "src/**/*.ts",
+    "!src/**/*.d.ts",
+    "!src/server.ts"
+  ],
+  "coverageDirectory": "coverage",
+  "coverageReporters": ["text", "lcov", "html"],
+  "testTimeout": 30000,
+  "globalSetup": "./tests/setup.ts"
+}
