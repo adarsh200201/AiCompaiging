@@ -3,8 +3,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { Link, useNavigate } from 'react-router-dom';
-import { useAuthStore } from '../store/authStore';
-import toast from 'react-hot-toast';
+import { useAuthStore } from '../store/authStore';import { getApiErrorMessage } from '../services/apiClient';import toast from 'react-hot-toast';
 import styles from './LoginPage.module.css';
 import { Mail, Lock, ArrowRight, Loader2 } from 'lucide-react';
 
@@ -28,9 +27,7 @@ export function LoginPage() {
       toast.success('Welcome back!');
       navigate('/dashboard');
     } catch (err: unknown) {
-      const message = (err as { response?: { data?: { error?: { message?: string } } } })
-        ?.response?.data?.error?.message || 'Login failed';
-      toast.error(message);
+      toast.error(getApiErrorMessage(err, 'Login failed'));
     }
   };
 

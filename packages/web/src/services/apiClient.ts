@@ -7,6 +7,32 @@ export const apiClient = axios.create({
   timeout: 30000,
 });
 
+export const getApiErrorMessage = (error: unknown, fallback = 'An unexpected error occurred') => {
+  const axiosError = error as { response?: { data?: any }; message?: string };
+  const data = axiosError.response?.data;
+
+  if (!data) {
+    return axiosError.message || fallback;
+  }
+
+  if (typeof data.error?.message === 'string') {
+    return data.error.message;
+  }
+
+  if (typeof data.message === 'string') {
+    return data.message;
+  }
+
+  if (Array.isArray(data.errors)) {
+    return data.errors
+      .map((item: any) => item.msg || item.message)
+      .filter(Boolean)
+      .join(', ') || fallback;
+  }
+
+  return axiosError.message || fallback;
+};
+
 // Request interceptor: attach access token
 apiClient.interceptors.request.use((config) => {
   const token = useAuthStore.getState().accessToken;

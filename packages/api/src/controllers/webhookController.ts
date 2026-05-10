@@ -2,7 +2,7 @@ import { Router, Request, Response } from 'express';
 import { logger } from '../utils/logger';
 import { AppDataSource } from '../config/database';
 import { Campaign } from '../models/Campaign';
-import { Contact } from '../models/Contact';
+import { Contact, ContactStatus } from '../models/Contact';
 import { CampaignEvent, CampaignEventType } from '../models/CampaignEvent';
 
 export const webhookRouter = Router();
@@ -13,6 +13,7 @@ interface EmailEvent {
   campaign_id?: string;
   contact_id?: string;
   timestamp?: number;
+  url?: string;
 }
 
 async function updateCampaignCounter(campaignId: string, field: keyof Campaign): Promise<void> {
@@ -54,10 +55,16 @@ async function logEvent(campaignId: string, contactId: string | undefined, event
   }
 }
 
+function normalizePhone(phone: string): string {
+  return phone.replace(/\D/g, '');
+}
+
 async function updateContactStatus(
   email: string,
-  status: 'unsubscribed' | 'bounced' | 'spam',
+  status: ContactStatus,
 ): Promise<void> {
+  if (!email) return;
+
   const repo = AppDataSource.getRepository(Contact);
   await repo
     .createQueryBuilder()
@@ -65,6 +72,72 @@ async function updateContactStatus(
     .set({ status })
     .where('email = :email', { email: email.toLowerCase() })
     .execute();
+}
+
+async function updateContactStatusByPhone(
+  phone: string,
+  status: ContactStatus,
+): Promise<void> {
+  if (!phone) return;
+
+  const cleanedPhone = normalizePhone(phone);
+  const repo = AppDataSource.getRepository(Contact);
+  await repo
+    .createQueryBuilder()
+    .update(Contact)
+    .set({ status })
+    .where(
+      "REPLACE(REPLACE(REPLACE(REPLACE(phone, ' ', ''), '-', ''), '(', ''), ')', '') = :phone",
+      { phone: cleanedPhone },
+    )
+    .execute();
+}
+
+async function logSmsEvent(
+  campaignId: string,
+  contactId: string | undefined,
+  phone: string,
+  type: CampaignEventType,
+  meta?: Record<string, any>,
+) {
+  if (!campaignId) return;
+
+  const repo = AppDataSource.getRepository(CampaignEvent);
+
+  let cid = contactId;
+  let organizationId = '';
+
+  const campaign = await AppDataSource.getRepository(Campaign).findOne({
+    where: { id: campaignId },
+    select: ['organizationId'],
+  });
+
+  if (campaign) {
+    organizationId = campaign.organizationId;
+    if (!cid && phone) {
+      const normalizedPhone = normalizePhone(phone);
+      const contact = await AppDataSource.getRepository(Contact)
+        .createQueryBuilder('contact')
+        .where(
+          "REPLACE(REPLACE(REPLACE(REPLACE(contact.phone, ' ', ''), '-', ''), '(', ''), ')', '') = :phone",
+          { phone: normalizedPhone },
+        )
+        .select(['contact.id'])
+        .getOne();
+
+      if (contact) cid = contact.id;
+    }
+  }
+
+  if (organizationId) {
+    await repo.insert({
+      campaignId,
+      contactId: cid,
+      organizationId,
+      type,
+      metadata: meta,
+    });
+  }
 }
 
 // POST /api/v1/webhooks/email/events
@@ -115,18 +188,18 @@ webhookRouter.post('/email/events', async (req: Request, res: Response): Promise
         case 'blocked':
           await updateCampaignCounter(campaign_id!, 'totalBounced');
           await logEvent(campaign_id!, contact_id, email, CampaignEventType.BOUNCED);
-          await updateContactStatus(email, 'bounced');
+          await updateContactStatus(email, ContactStatus.BOUNCED);
           break;
 
         case 'unsubscribe':
           await updateCampaignCounter(campaign_id!, 'totalUnsubscribed');
           await logEvent(campaign_id!, contact_id, email, CampaignEventType.UNSUBSCRIBED);
-          await updateContactStatus(email, 'unsubscribed');
+          await updateContactStatus(email, ContactStatus.UNSUBSCRIBED);
           break;
 
         case 'spamreport':
           await logEvent(campaign_id!, contact_id, email, CampaignEventType.SPAM);
-          await updateContactStatus(email, 'spam');
+          await updateContactStatus(email, ContactStatus.SPAM);
           break;
 
         default:
@@ -140,11 +213,68 @@ webhookRouter.post('/email/events', async (req: Request, res: Response): Promise
   res.status(200).json({ received: true, count: events.length });
 });
 
+interface SmsEvent {
+  event: string;
+  phone?: string;
+  to?: string;
+  from?: string;
+  campaign_id?: string;
+  contact_id?: string;
+  timestamp?: number;
+  url?: string;
+}
+
 // POST /api/v1/webhooks/sms/events
 webhookRouter.post('/sms/events', async (req: Request, res: Response): Promise<void> => {
-  logger.info('SMS webhook received', req.body);
-  // TODO: Handle SMS delivery/click events
-  res.status(200).json({ received: true });
+  const events: SmsEvent[] = Array.isArray(req.body) ? req.body : [req.body];
+
+  for (const event of events) {
+    const { event: type, phone, to, from, campaign_id, contact_id } = event;
+    const phoneNumber = phone || to || from || '';
+
+    try {
+      logger.info(`SMS webhook: ${type} for ${phoneNumber}`);
+
+      switch (type) {
+        case 'delivered':
+          await updateCampaignCounter(campaign_id!, 'totalDelivered');
+          await logSmsEvent(campaign_id!, contact_id, phoneNumber, CampaignEventType.DELIVERED);
+          break;
+
+        case 'click':
+          await updateCampaignCounter(campaign_id!, 'totalClicked');
+          await logSmsEvent(campaign_id!, contact_id, phoneNumber, CampaignEventType.CLICKED, { url: event.url });
+          break;
+
+        case 'failed':
+        case 'undelivered':
+          await updateCampaignCounter(campaign_id!, 'totalBounced');
+          await logSmsEvent(campaign_id!, contact_id, phoneNumber, CampaignEventType.BOUNCED);
+          await updateContactStatusByPhone(phoneNumber, ContactStatus.BOUNCED);
+          break;
+
+        case 'unsubscribe':
+        case 'optout':
+          await updateCampaignCounter(campaign_id!, 'totalUnsubscribed');
+          await logSmsEvent(campaign_id!, contact_id, phoneNumber, CampaignEventType.UNSUBSCRIBED);
+          await updateContactStatusByPhone(phoneNumber, ContactStatus.UNSUBSCRIBED);
+          break;
+
+        case 'spam':
+        case 'spamreport':
+          await logSmsEvent(campaign_id!, contact_id, phoneNumber, CampaignEventType.SPAM);
+          await updateContactStatusByPhone(phoneNumber, ContactStatus.SPAM);
+          break;
+
+        default:
+          logger.warn(`Unhandled SMS webhook event type: ${type}`);
+      }
+    } catch (err) {
+      logger.error(`SMS webhook processing error for event ${type}:`, err);
+    }
+  }
+
+  res.status(200).json({ received: true, count: events.length });
 });
 
 // GET /api/v1/track/open/:campaignId/:contactId (email open pixel)

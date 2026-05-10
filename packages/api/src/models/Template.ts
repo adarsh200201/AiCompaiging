@@ -4,7 +4,14 @@ import {
   Column,
   CreateDateColumn,
   UpdateDateColumn,
+  ManyToOne,
+  OneToMany,
+  JoinColumn,
+  Index,
 } from 'typeorm';
+import { User } from './User';
+import { Organization } from './Organization';
+import { Campaign } from './Campaign';
 
 export enum TemplateType {
   EMAIL = 'email',
@@ -13,12 +20,25 @@ export enum TemplateType {
 }
 
 @Entity('templates')
+@Index(['organizationId', 'type'])
+@Index(['organizationId', 'createdAt'])
 export class Template {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
   @Column()
   organizationId: string;
+
+  @ManyToOne(() => Organization, (org) => org.templates, { onDelete: 'CASCADE' })
+  @JoinColumn({ name: 'organizationId' })
+  organization: Organization;
+
+  @Column({ nullable: true })
+  createdById: string;
+
+  @ManyToOne(() => User, (user) => user.templates, { onDelete: 'SET NULL', nullable: true })
+  @JoinColumn({ name: 'createdById' })
+  createdBy: User;
 
   @Column()
   name: string;
@@ -49,6 +69,9 @@ export class Template {
 
   @Column({ nullable: true })
   thumbnailUrl: string;
+
+  @OneToMany(() => Campaign, (campaign) => campaign.template)
+  campaigns: Campaign[];
 
   @CreateDateColumn()
   createdAt: Date;

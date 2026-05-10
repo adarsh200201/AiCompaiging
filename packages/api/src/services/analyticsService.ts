@@ -15,9 +15,30 @@ export class AnalyticsService {
   private contactRepo = AppDataSource.getRepository(Contact);
   private eventRepo = AppDataSource.getRepository(CampaignEvent);
 
-  async getOverview(organizationId: string, dateRange: DateRange) {
+  async getOverview(
+    organizationId: string,
+    dateRange: DateRange,
+  ): Promise<{
+    totalCampaigns: number;
+    totalContacts: number;
+    totalSent: number;
+    totalOpened: number;
+    totalClicked: number;
+    avgOpenRate: number;
+    avgClickRate: number;
+    chartData: Array<{ date: string; sent: number; opened: number; clicked: number }>;
+  }> {
     const cacheKey = `analytics:overview:${organizationId}`;
-    const cached = await cacheGet(cacheKey);
+    const cached = (await cacheGet(cacheKey)) as {
+      totalCampaigns: number;
+      totalContacts: number;
+      totalSent: number;
+      totalOpened: number;
+      totalClicked: number;
+      avgOpenRate: number;
+      avgClickRate: number;
+      chartData: Array<{ date: string; sent: number; opened: number; clicked: number }>;
+    } | null;
     if (cached) return cached;
 
     const [totalCampaigns, totalContacts, campaigns] = await Promise.all([
@@ -41,7 +62,7 @@ export class AnalyticsService {
       GROUP BY DATE("createdAt")
       ORDER BY date ASC
     `;
-    const rawEvents = await this.eventRepo.query(dateQuery, [organizationId, thirtyDaysAgo]);
+    const rawEvents = (await this.eventRepo.query(dateQuery, [organizationId, thirtyDaysAgo])) || [];
 
     const chartData = rawEvents.map((r: any) => ({
       date: format(new Date(r.date), 'MMM dd'),
@@ -69,7 +90,7 @@ export class AnalyticsService {
     const campaign = await this.campaignRepo.findOne({ where: { id: campaignId, organizationId } });
     if (!campaign) return null;
 
-    const rawEvents = await this.eventRepo.query(`
+    const rawEvents = (await this.eventRepo.query(`
       SELECT DATE("createdAt") as date,
              COUNT(*) FILTER (WHERE type = 'sent') as sent,
              COUNT(*) FILTER (WHERE type = 'opened') as opened,
@@ -78,7 +99,7 @@ export class AnalyticsService {
       WHERE "campaignId" = $1
       GROUP BY DATE("createdAt")
       ORDER BY date ASC
-    `, [campaignId]);
+    `, [campaignId])) || [];
 
     const timeSeries = rawEvents.map((r: any) => ({
       date: format(new Date(r.date), 'MMM dd'),
@@ -109,9 +130,24 @@ export class AnalyticsService {
 
   async getContactGrowth(organizationId: string, period: string) {
     const days = period === '7d' ? 7 : period === '30d' ? 30 : 90;
-    // Generate daily contact counts for the period
-    // In production, this would query from a time-series or aggregate daily snapshots
-    return { period, days, data: [] };
+    const startDate = subDays(new Date(), days);
+
+    const contactQuery = `
+      SELECT DATE("createdAt") as date, COUNT(*) as count
+      FROM contacts
+      WHERE "organizationId" = $1 AND "createdAt" >= $2
+      GROUP BY DATE("createdAt")
+      ORDER BY date ASC
+    `;
+
+    const rawContacts = (await this.contactRepo.query(contactQuery, [organizationId, startDate])) || [];
+
+    const data = rawContacts.map((r: any) => ({
+      date: format(new Date(r.date), 'MMM dd'),
+      count: parseInt(r.count, 10),
+    }));
+
+    return { period, days, data };
   }
 
   async getTopCampaigns(organizationId: string, metric: string, limit: number) {

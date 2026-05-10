@@ -30,13 +30,16 @@ export class AuthService {
   private readonly REFRESH_EXPIRES_IN = '7d';
   private readonly SALT_ROUNDS = 12;
 
-  async register(dto: RegisterDto): Promise<{ user: Partial<User>; tokens: TokenPair }> {
+  async register(dto: RegisterDto): Promise<{ user: Partial<User>; tokens: TokenPair; requiresVerification: boolean }> {
     const existing = await this.userRepo.findOne({ where: { email: dto.email } });
     if (existing) {
       throw createError('Email already registered', 409, 'EMAIL_EXISTS');
     }
 
     const passwordHash = await bcrypt.hash(dto.password, this.SALT_ROUNDS);
+    const verificationToken = uuidv4();
+    const verificationExpiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24 hours
+
     const user = this.userRepo.create({
       email: dto.email,
       passwordHash,
@@ -47,22 +50,28 @@ export class AuthService {
     });
 
     await this.userRepo.save(user);
-    logger.info(`New user registered: ${user.email}`);
+
+    // Send a welcome email on successful registration.
+    await emailService.sendWelcome(user.email, user.firstName);
+    logger.info(`Welcome email sent to: ${user.email}`);
 
     const tokens = this.generateTokens(user);
 
-    // Send welcome email (non-blocking)
-    emailService.sendWelcome(user.email, user.firstName).catch((err) =>
-      logger.error('Failed to send welcome email:', err),
-    );
-
-    return { user: this.sanitizeUser(user), tokens };
+    return {
+      user: this.sanitizeUser(user),
+      tokens,
+      requiresVerification: false,
+    };
   }
 
   async login(email: string, password: string): Promise<{ user: Partial<User>; tokens: TokenPair }> {
     const user = await this.userRepo.findOne({ where: { email, isActive: true } });
     if (!user) {
       throw createError('Invalid credentials', 401, 'INVALID_CREDENTIALS');
+    }
+
+    if (process.env.REQUIRE_EMAIL_VERIFICATION === 'true' && !user.emailVerifiedAt) {
+      throw createError('Email not verified. Please check your email for verification instructions.', 401, 'EMAIL_NOT_VERIFIED');
     }
 
     const valid = await bcrypt.compare(password, user.passwordHash);
@@ -85,14 +94,17 @@ export class AuthService {
   }
 
   async refreshToken(refreshToken: string): Promise<TokenPair> {
+    let payload: { id: string };
+
     try {
-      const payload = jwt.verify(refreshToken, this.REFRESH_SECRET) as { id: string };
-      const user = await this.userRepo.findOne({ where: { id: payload.id, isActive: true } });
-      if (!user) throw createError('User not found', 401, 'UNAUTHORIZED');
-      return this.generateTokens(user);
+      payload = jwt.verify(refreshToken, this.REFRESH_SECRET) as { id: string };
     } catch {
       throw createError('Invalid refresh token', 401, 'INVALID_TOKEN');
     }
+
+    const user = await this.userRepo.findOne({ where: { id: payload.id, isActive: true } });
+    if (!user) throw createError('User not found', 401, 'UNAUTHORIZED');
+    return this.generateTokens(user);
   }
 
   async getProfile(userId: string): Promise<Partial<User>> {
@@ -132,6 +144,56 @@ export class AuthService {
     await this.userRepo.save(user);
   }
 
+  async verifyEmail(token: string): Promise<{ user: Partial<User>; tokens: TokenPair }> {
+    // For now, we'll use a simple token approach. In production, you might want to store verification tokens in the database
+    // For this implementation, we'll decode the token to get user info (this is simplified)
+    try {
+      const payload = jwt.verify(token, this.JWT_SECRET) as { id: string; type: string };
+      if (payload.type !== 'email_verification') {
+        throw new Error('Invalid token type');
+      }
+
+      const user = await this.userRepo.findOne({ where: { id: payload.id, isActive: true } });
+      if (!user) throw createError('User not found', 404, 'NOT_FOUND');
+      if (user.emailVerifiedAt) throw createError('Email already verified', 400, 'ALREADY_VERIFIED');
+
+      user.emailVerifiedAt = new Date();
+      await this.userRepo.save(user);
+
+      const tokens = this.generateTokens(user);
+      logger.info(`Email verified for user: ${user.email}`);
+
+      // Send welcome email now that they're verified
+      emailService.sendWelcome(user.email, user.firstName).catch((err) =>
+        logger.error('Failed to send welcome email:', err),
+      );
+
+      return { user: this.sanitizeUser(user), tokens };
+    } catch {
+      throw createError('Invalid verification token', 400, 'INVALID_TOKEN');
+    }
+  }
+
+  async resendVerification(email: string): Promise<void> {
+    const user = await this.userRepo.findOne({ where: { email, isActive: true } });
+    if (!user) return; // Don't reveal if user exists
+    if (user.emailVerifiedAt) throw createError('Email already verified', 400, 'ALREADY_VERIFIED');
+
+    const verificationToken = uuidv4();
+    const verificationExpiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24 hours
+
+    // In a real implementation, you'd store this token in the database
+    // For now, we'll create a JWT token for verification
+    const token = jwt.sign(
+      { id: user.id, type: 'email_verification' },
+      this.JWT_SECRET,
+      { expiresIn: '24h' }
+    );
+
+    await emailService.sendEmailVerification(user.email, token, user.firstName);
+    logger.info(`Verification email resent to: ${email}`);
+  }
+
   private generateTokens(user: User): TokenPair {
     const payload = {
       id: user.id,
@@ -147,7 +209,14 @@ export class AuthService {
   }
 
   private sanitizeUser(user: User): Partial<User> {
-    const { passwordHash, passwordResetToken, passwordResetExpiresAt, ...safe } = user;
+    const {
+      passwordHash,
+      passwordResetToken,
+      passwordResetExpiresAt,
+      isActive,
+      lastLoginAt,
+      ...safe
+    } = user;
     return safe;
   }
 }

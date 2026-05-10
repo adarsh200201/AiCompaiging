@@ -6,6 +6,12 @@
     "@campaign/shared/(.*)": "<rootDir>/../shared/src/$1",
     "@campaign/shared": "<rootDir>/../shared/src/index.ts"
   },
+  "globals": {
+    "ts-jest": {
+      "tsconfig": "tsconfig.json"
+    }
+  },
+  "globalTeardown": "./tests/teardown.ts",
   "collectCoverageFrom": [
     "src/**/*.ts",
     "!src/**/*.d.ts",

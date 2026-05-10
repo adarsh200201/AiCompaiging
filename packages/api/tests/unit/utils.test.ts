@@ -1,4 +1,4 @@
-import { formatPercent, formatNumber, calcPercent, truncate, slugify, isValidEmail, renderTemplate } from '../../../src/utils';
+import { formatPercent, formatNumber, calcPercent, truncate, slugify, isValidEmail, renderTemplate } from '@campaign/shared';
 
 describe('formatPercent', () => {
   it('formats number as percentage', () => {

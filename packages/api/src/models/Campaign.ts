@@ -7,8 +7,12 @@ import {
   ManyToOne,
   OneToMany,
   JoinColumn,
+  Index,
 } from 'typeorm';
 import { User } from './User';
+import { Organization } from './Organization';
+import { Template } from './Template';
+import { CampaignEvent } from './CampaignEvent';
 
 export enum CampaignStatus {
   DRAFT = 'draft',
@@ -28,6 +32,8 @@ export enum CampaignType {
 }
 
 @Entity('campaigns')
+@Index(['organizationId', 'status'])
+@Index(['createdById', 'createdAt'])
 export class Campaign {
   @PrimaryGeneratedColumn('uuid')
   id: string;
@@ -47,14 +53,25 @@ export class Campaign {
   @Column()
   organizationId: string;
 
+  @ManyToOne(() => Organization, (org) => org.campaigns, { onDelete: 'CASCADE' })
+  @JoinColumn({ name: 'organizationId' })
+  organization: Organization;
+
   @Column({ nullable: true })
   templateId: string;
+
+  @ManyToOne(() => Template, { onDelete: 'SET NULL', nullable: true })
+  @JoinColumn({ name: 'templateId' })
+  template: Template;
 
   @Column({ type: 'jsonb', nullable: true })
   audienceFilters: Record<string, unknown>;
 
   @Column({ type: 'jsonb', nullable: true })
   settings: Record<string, unknown>;
+
+  @Column({ type: 'simple-array', nullable: true })
+  recipientContactIds: string[];
 
   @Column({ nullable: true })
   scheduledAt: Date;
@@ -64,6 +81,9 @@ export class Campaign {
 
   @Column({ nullable: true })
   completedAt: Date;
+
+  @Column({ nullable: true })
+  pausedAt: Date;
 
   @Column({ default: 0 })
   totalRecipients: number;
@@ -92,6 +112,9 @@ export class Campaign {
 
   @Column()
   createdById: string;
+
+  @OneToMany(() => CampaignEvent, (event) => event.campaign)
+  events: CampaignEvent[];
 
   @CreateDateColumn()
   createdAt: Date;

@@ -1,5 +1,7 @@
-import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, UpdateDateColumn, OneToMany } from 'typeorm';
+import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, UpdateDateColumn, OneToMany, ManyToOne, JoinColumn } from 'typeorm';
 import { Campaign } from './Campaign';
+import { Organization } from './Organization';
+import { Template } from './Template';
 
 export enum UserRole {
   SUPER_ADMIN = 'super_admin',
@@ -31,6 +33,10 @@ export class User {
   @Column({ nullable: true })
   organizationId: string;
 
+  @ManyToOne(() => Organization, (org) => org.users, { nullable: true })
+  @JoinColumn({ name: 'organizationId' })
+  organization: Organization;
+
   @Column({ default: true })
   isActive: boolean;
 
@@ -48,6 +54,9 @@ export class User {
 
   @OneToMany(() => Campaign, (campaign) => campaign.createdBy)
   campaigns: Campaign[];
+
+  @OneToMany(() => Template, (template) => template.createdBy)
+  templates: Template[];
 
   @CreateDateColumn()
   createdAt: Date;

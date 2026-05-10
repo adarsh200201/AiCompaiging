@@ -84,6 +84,13 @@ export class ContactService {
       throw createError('Invalid CSV file', 400, 'INVALID_CSV');
     }
 
+    const firstRecord = records[0] as Record<string, unknown> | undefined;
+    const headers = firstRecord ? Object.keys(firstRecord) : [];
+
+    if (!headers.some((header) => /^(email|email_address)$/i.test(header))) {
+      throw createError('Invalid CSV file', 400, 'INVALID_CSV');
+    }
+
     let imported = 0;
     let failed = 0;
     const errors: string[] = [];

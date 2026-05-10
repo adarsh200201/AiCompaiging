@@ -5,7 +5,12 @@ import {
   CreateDateColumn,
   UpdateDateColumn,
   Index,
+  ManyToOne,
+  OneToMany,
+  JoinColumn,
 } from 'typeorm';
+import { Organization } from './Organization';
+import { CampaignEvent } from './CampaignEvent';
 
 export enum ContactStatus {
   ACTIVE = 'active',
@@ -16,12 +21,18 @@ export enum ContactStatus {
 
 @Entity('contacts')
 @Index(['email', 'organizationId'], { unique: true })
+@Index(['organizationId', 'status'])
+@Index(['organizationId', 'createdAt'])
 export class Contact {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
   @Column()
   organizationId: string;
+
+  @ManyToOne(() => Organization, (org) => org.contacts, { onDelete: 'CASCADE' })
+  @JoinColumn({ name: 'organizationId' })
+  organization: Organization;
 
   @Column()
   email: string;
@@ -57,11 +68,21 @@ export class Contact {
   emailsClicked: number;
 
   @Column({ nullable: true })
+  unsubscribedAt: Date;
+
+  @Column({ nullable: true })
   lastContactedAt: Date;
+
+  @OneToMany(() => CampaignEvent, (event) => event.contact)
+  campaignEvents: CampaignEvent[];
 
   @CreateDateColumn()
   createdAt: Date;
 
   @UpdateDateColumn()
   updatedAt: Date;
+
+  get fullName(): string {
+    return `${this.firstName || ''} ${this.lastName || ''}`.trim();
+  }
 }

@@ -2,7 +2,7 @@ import Bull from 'bull';
 import { logger } from '../utils/logger';
 import { AppDataSource } from '../config/database';
 import { Campaign, CampaignStatus } from '../models/Campaign';
-import { Contact } from '../models/Contact';
+import { Contact, ContactStatus } from '../models/Contact';
 import { Template } from '../models/Template';
 import { CampaignEvent, CampaignEventType } from '../models/CampaignEvent';
 import { emailService } from '../services/emailService';
@@ -47,7 +47,7 @@ campaignQueue.process('execute-campaign', async (job) => {
   try {
     // Fetch active contacts for the organization
     const contacts = await contactRepo.find({
-      where: { organizationId: campaign.organizationId, status: 'active' as const },
+      where: { organizationId: campaign.organizationId, status: ContactStatus.ACTIVE },
       select: ['id', 'email', 'firstName', 'lastName'],
     });
 

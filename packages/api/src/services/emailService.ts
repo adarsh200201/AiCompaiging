@@ -16,15 +16,20 @@ interface SendEmailResult {
 }
 
 class EmailService {
-  private transporter: nodemailer.Transporter;
+  private transporter?: nodemailer.Transporter;
   private readonly fromEmail: string;
   private readonly fromName: string;
 
   constructor() {
     this.fromEmail = process.env.FROM_EMAIL || 'noreply@campaignai.app';
     this.fromName = process.env.FROM_NAME || 'CampaignAI';
+  }
 
-    // Use SendGrid SMTP if API key provided, otherwise fall back to dev SMTP
+  private getTransporter(): nodemailer.Transporter {
+    if (this.transporter) {
+      return this.transporter;
+    }
+
     if (process.env.SENDGRID_API_KEY) {
       this.transporter = nodemailer.createTransport({
         host: 'smtp.sendgrid.net',
@@ -36,7 +41,6 @@ class EmailService {
         },
       });
     } else if (process.env.SMTP_HOST) {
-      // Generic SMTP (Mailgun, SES, Postmark, etc.)
       this.transporter = nodemailer.createTransport({
         host: process.env.SMTP_HOST,
         port: parseInt(process.env.SMTP_PORT || '587'),
@@ -47,7 +51,6 @@ class EmailService {
         },
       });
     } else {
-      // Development: use Ethereal fake SMTP (messages appear at ethereal.email)
       this.transporter = nodemailer.createTransport({
         host: 'smtp.ethereal.email',
         port: 587,
@@ -58,13 +61,16 @@ class EmailService {
       });
       logger.warn('⚠️  No email provider configured. Using Ethereal (dev-only).');
     }
+
+    return this.transporter;
   }
 
   async send(options: SendEmailOptions): Promise<SendEmailResult> {
     const { to, subject, html, text, from } = options;
 
     try {
-      const info = await this.transporter.sendMail({
+      const transporter = this.getTransporter();
+      const info = await transporter.sendMail({
         from: from || `"${this.fromName}" <${this.fromEmail}>`,
         to,
         subject,
@@ -141,6 +147,37 @@ class EmailService {
               Go to Dashboard
             </a>
           </div>
+        </div>
+      `,
+    });
+  }
+
+  async sendEmailVerification(to: string, verificationToken: string, firstName: string): Promise<SendEmailResult> {
+    const verificationUrl = `${process.env.CLIENT_URL || 'http://localhost:5173'}/verify-email?token=${verificationToken}`;
+
+    return this.send({
+      to,
+      subject: 'Verify Your CampaignAI Account',
+      html: `
+        <div style="font-family: Inter, sans-serif; max-width: 560px; margin: 0 auto; background: #080c14; color: #f1f5f9; padding: 40px; border-radius: 16px;">
+          <div style="text-align: center; margin-bottom: 32px;">
+            <div style="background: linear-gradient(135deg, #6366f1, #06b6d4); width: 48px; height: 48px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; font-size: 24px;">⚡</div>
+            <h1 style="margin: 16px 0 0; font-size: 24px;">CampaignAI</h1>
+          </div>
+          <h2 style="font-size: 22px; margin-bottom: 12px;">Hi ${firstName},</h2>
+          <p style="color: #94a3b8; line-height: 1.6; margin-bottom: 24px;">
+            Welcome to CampaignAI! To get started, please verify your email address by clicking the button below.
+            This link expires in <strong style="color: #f1f5f9;">24 hours</strong>.
+          </p>
+          <div style="text-align: center; margin: 32px 0;">
+            <a href="${verificationUrl}" style="background: linear-gradient(135deg, #6366f1, #4f46e5); color: #fff; text-decoration: none; padding: 14px 32px; border-radius: 10px; font-weight: 600; font-size: 16px; display: inline-block;">
+              Verify Email Address
+            </a>
+          </div>
+          <p style="color: #475569; font-size: 13px; text-align: center;">
+            If you didn't create this account, you can safely ignore this email.<br/>
+            <a href="${verificationUrl}" style="color: #6366f1;">${verificationUrl}</a>
+          </p>
         </div>
       `,
     });

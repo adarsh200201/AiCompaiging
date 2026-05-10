@@ -3,6 +3,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../store/authStore';
+import { getApiErrorMessage } from '../services/apiClient';
 import toast from 'react-hot-toast';
 import styles from './LoginPage.module.css';
 import { Mail, Lock, User, ArrowRight, Loader2 } from 'lucide-react';
@@ -29,9 +30,7 @@ export function RegisterPage() {
       toast.success('Account created successfully!');
       navigate('/dashboard');
     } catch (err: unknown) {
-      const message = (err as { response?: { data?: { error?: { message?: string } } } })
-        ?.response?.data?.error?.message || 'Registration failed';
-      toast.error(message);
+      toast.error(getApiErrorMessage(err, 'Registration failed'));
     }
   };
 

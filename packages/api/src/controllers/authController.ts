@@ -98,3 +98,33 @@ authRouter.post(
     res.json({ success: true, message: 'Password reset successfully' });
   },
 );
+
+// POST /api/v1/auth/verify-email
+authRouter.post(
+  '/verify-email',
+  [body('token').notEmpty()],
+  async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) {
+      res.status(400).json({ success: false, errors: errors.array() });
+      return;
+    }
+    const result = await authService.verifyEmail(req.body.token);
+    res.json({ success: true, data: result, message: 'Email verified successfully' });
+  },
+);
+
+// POST /api/v1/auth/resend-verification
+authRouter.post(
+  '/resend-verification',
+  [body('email').isEmail().normalizeEmail()],
+  async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) {
+      res.status(400).json({ success: false, errors: errors.array() });
+      return;
+    }
+    await authService.resendVerification(req.body.email);
+    res.json({ success: true, message: 'Verification email sent if account exists' });
+  },
+);
