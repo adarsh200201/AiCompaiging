@@ -3,6 +3,7 @@ import jwt from 'jsonwebtoken';
 import { v4 as uuidv4 } from 'uuid';
 import { AppDataSource } from '../config/database';
 import { User, UserRole } from '../models/User';
+import { Organization, SubscriptionPlan } from '../models/Organization';
 import { createError } from '../middleware/errorHandler';
 import { cacheSet, cacheDel } from '../config/redis';
 import { logger } from '../utils/logger';
@@ -13,7 +14,7 @@ interface RegisterDto {
   password: string;
   firstName: string;
   lastName: string;
-  organizationId?: string;
+  organizationName?: string;
 }
 
 interface TokenPair {
@@ -37,28 +38,51 @@ export class AuthService {
     }
 
     const passwordHash = await bcrypt.hash(dto.password, this.SALT_ROUNDS);
-    const verificationToken = uuidv4();
-    const verificationExpiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24 hours
 
-    const user = this.userRepo.create({
-      email: dto.email,
-      passwordHash,
-      firstName: dto.firstName,
-      lastName: dto.lastName,
-      role: UserRole.VIEWER,
-      organizationId: dto.organizationId || uuidv4(),
+    // Use a transaction: create org → create user → link owner
+    const result = await AppDataSource.transaction(async (manager) => {
+      const orgRepo = manager.getRepository(Organization);
+      const userRepo = manager.getRepository(User);
+
+      // 1. Create the organization first so the FK is satisfied
+      const orgName = dto.organizationName || `${dto.firstName}'s Organization`;
+      const org = orgRepo.create({
+        name: orgName,
+        plan: SubscriptionPlan.FREE,
+        isActive: true,
+        maxContacts: 500,
+        maxCampaigns: 5,
+      });
+      await orgRepo.save(org);
+
+      // 2. Create user linked to the new org
+      const user = userRepo.create({
+        email: dto.email,
+        passwordHash,
+        firstName: dto.firstName,
+        lastName: dto.lastName,
+        role: UserRole.ADMIN,  // First user of an org is admin
+        organizationId: org.id,
+      });
+      await userRepo.save(user);
+
+      // 3. Update org owner now that we have the user id
+      org.ownerId = user.id;
+      await orgRepo.save(org);
+
+      return user;
     });
 
-    await this.userRepo.save(user);
+    // Send a welcome email (non-blocking, don't fail registration if email fails)
+    emailService.sendWelcome(result.email, result.firstName).catch((err) =>
+      logger.error('Failed to send welcome email:', err),
+    );
+    logger.info(`New user registered: ${result.email}`);
 
-    // Send a welcome email on successful registration.
-    await emailService.sendWelcome(user.email, user.firstName);
-    logger.info(`Welcome email sent to: ${user.email}`);
-
-    const tokens = this.generateTokens(user);
+    const tokens = this.generateTokens(result);
 
     return {
-      user: this.sanitizeUser(user),
+      user: this.sanitizeUser(result),
       tokens,
       requiresVerification: false,
     };
