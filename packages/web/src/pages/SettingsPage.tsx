@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useAuthStore } from '../store/authStore';
-import { Building2, User, Key, Bell, Shield, LogOut } from 'lucide-react';
+import { Building2, User, Key, Shield, LogOut } from 'lucide-react';
 import styles from './DashboardPage.module.css';
 
 export function SettingsPage() {

@@ -279,7 +279,7 @@ webhookRouter.post('/sms/events', async (req: Request, res: Response): Promise<v
 
 // GET /api/v1/track/open/:campaignId/:contactId (email open pixel)
 webhookRouter.get(
-  '/track/open/:campaignId/:contactId',
+  '/open/:campaignId/:contactId',
   async (req: Request, res: Response): Promise<void> => {
     const { campaignId, contactId } = req.params;
     try {

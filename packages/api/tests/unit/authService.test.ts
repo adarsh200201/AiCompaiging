@@ -15,9 +15,21 @@ const mockUserRepo = {
   save: jest.fn(),
 };
 
+const mockOrgRepo = {
+  create: jest.fn(),
+  save: jest.fn(),
+};
+
+const mockManager = {
+  getRepository: jest.fn(),
+};
+
+const mockTransaction = jest.fn();
+
 jest.mock('../../src/config/database', () => ({
   AppDataSource: {
     getRepository: jest.fn(() => mockUserRepo),
+    transaction: (...args: unknown[]) => mockTransaction(...args),
   },
 }));
 
@@ -64,6 +76,19 @@ describe('AuthService', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     authService = new AuthService();
+
+    mockEmailService.sendWelcome.mockResolvedValue({ success: true });
+    mockEmailService.sendPasswordReset.mockResolvedValue({ success: true });
+    mockEmailService.sendEmailVerification.mockResolvedValue({ success: true });
+
+    mockManager.getRepository.mockImplementation((entity) => {
+      if (entity && (entity as { name?: string }).name === 'Organization') {
+        return mockOrgRepo;
+      }
+      return mockUserRepo;
+    });
+
+    mockTransaction.mockImplementation(async (callback: (manager: typeof mockManager) => Promise<unknown>) => callback(mockManager));
   });
 
   describe('register', () => {
@@ -75,16 +100,25 @@ describe('AuthService', () => {
     };
 
     it('should register a new user successfully', async () => {
+      const mockOrg = {
+        id: 'org-id',
+        name: `${registerDto.firstName}'s Organization`,
+        ownerId: null,
+      };
       const mockUser = {
         id: 'user-id',
         email: registerDto.email,
         firstName: registerDto.firstName,
         lastName: registerDto.lastName,
-        role: UserRole.VIEWER,
+        role: UserRole.ADMIN,
         organizationId: 'org-id',
       };
 
       mockUserRepo.findOne.mockResolvedValue(null);
+      mockOrgRepo.create.mockReturnValue(mockOrg);
+      mockOrgRepo.save
+        .mockResolvedValueOnce(mockOrg)
+        .mockResolvedValueOnce({ ...mockOrg, ownerId: mockUser.id });
       mockUserRepo.create.mockReturnValue(mockUser);
       mockUserRepo.save.mockResolvedValue(mockUser);
 
@@ -96,8 +130,8 @@ describe('AuthService', () => {
         passwordHash: expect.any(String),
         firstName: registerDto.firstName,
         lastName: registerDto.lastName,
-        role: UserRole.VIEWER,
-        organizationId: expect.any(String),
+        role: UserRole.ADMIN,
+        organizationId: 'org-id',
       });
       expect(mockUserRepo.save).toHaveBeenCalledWith(mockUser);
       expect(mockEmailService.sendWelcome).toHaveBeenCalledWith(registerDto.email, registerDto.firstName);

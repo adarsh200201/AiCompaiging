@@ -102,7 +102,9 @@ export function CampaignsPage() {
               <tr key={c.id as string}>
                 <td>
                   <a href={`/campaigns/${c.id}`} className={styles.campaignName}>{c.name as string}</a>
-                  {c.description && <p className="text-xs text-muted mt-1">{(c.description as string).slice(0, 60)}…</p>}
+                  {typeof c.description === 'string' && c.description.length > 0 && (
+                    <p className="text-xs text-muted mt-1">{c.description.slice(0, 60)}…</p>
+                  )}
                 </td>
                 <td><span className="badge badge-info">{c.type as string}</span></td>
                 <td><span className={`badge badge-${getStatusColor(c.status as string)}`}>{c.status as string}</span></td>

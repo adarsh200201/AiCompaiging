@@ -16,6 +16,24 @@ interface FindAllOptions {
 export class ContactService {
   private contactRepo = AppDataSource.getRepository(Contact);
 
+  async getContactStats(organizationId: string): Promise<{
+    total: number;
+    active: number;
+    unsubscribed: number;
+    bounced: number;
+    spam: number;
+  }> {
+    const [total, active, unsubscribed, bounced, spam] = await Promise.all([
+      this.contactRepo.count({ where: { organizationId } }),
+      this.contactRepo.count({ where: { organizationId, status: ContactStatus.ACTIVE } }),
+      this.contactRepo.count({ where: { organizationId, status: ContactStatus.UNSUBSCRIBED } }),
+      this.contactRepo.count({ where: { organizationId, status: ContactStatus.BOUNCED } }),
+      this.contactRepo.count({ where: { organizationId, status: ContactStatus.SPAM } }),
+    ]);
+
+    return { total, active, unsubscribed, bounced, spam };
+  }
+
   async findAll(options: FindAllOptions) {
     const { organizationId, page, limit, search, tags, status } = options;
     const qb = this.contactRepo
@@ -74,6 +92,64 @@ export class ContactService {
       .where('id IN (:...ids)', { ids })
       .andWhere('organizationId = :organizationId', { organizationId })
       .execute();
+  }
+
+  async bulkImportContacts(
+    organizationId: string,
+    contacts: Array<Partial<Contact>>,
+    tags?: string[],
+  ): Promise<{ imported: number; failed: number; errors: string[] }> {
+    let imported = 0;
+    let failed = 0;
+    const errors: string[] = [];
+
+    for (const input of contacts) {
+      try {
+        if (!input.email) {
+          failed++;
+          errors.push('Row missing email');
+          continue;
+        }
+
+        const mergedTags = [...new Set([...(input.tags || []), ...(tags || [])])];
+
+        await this.create({
+          ...input,
+          email: input.email.toLowerCase(),
+          organizationId,
+          tags: mergedTags,
+          source: input.source || 'manual_import',
+        });
+
+        imported++;
+      } catch (error: unknown) {
+        failed++;
+        errors.push(`${input.email || 'unknown'}: ${(error as Error).message}`);
+      }
+    }
+
+    return { imported, failed, errors };
+  }
+
+  async unsubscribeContact(id: string, organizationId: string): Promise<Contact> {
+    const contact = await this.findById(id, organizationId);
+    contact.status = ContactStatus.UNSUBSCRIBED;
+    contact.unsubscribedAt = new Date();
+    return this.contactRepo.save(contact);
+  }
+
+  async addTags(id: string, organizationId: string, tags: string[]): Promise<Contact> {
+    const contact = await this.findById(id, organizationId);
+    const currentTags = contact.tags || [];
+    contact.tags = [...new Set([...currentTags, ...tags])];
+    return this.contactRepo.save(contact);
+  }
+
+  async removeTags(id: string, organizationId: string, tags: string[]): Promise<Contact> {
+    const contact = await this.findById(id, organizationId);
+    const tagSet = new Set(tags);
+    contact.tags = (contact.tags || []).filter((tag) => !tagSet.has(tag));
+    return this.contactRepo.save(contact);
   }
 
   async importFromCsv(buffer: Buffer, organizationId: string): Promise<{ imported: number; failed: number; errors: string[] }> {

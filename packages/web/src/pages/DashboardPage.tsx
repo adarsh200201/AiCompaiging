@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { analyticsApi, campaignsApi } from '../services/apiClient';
-import { TrendingUp, Users, Mail, MousePointerClick, Activity, ArrowUpRight } from 'lucide-react';
+import { Users, Mail, MousePointerClick, Activity, ArrowUpRight } from 'lucide-react';
 import styles from './DashboardPage.module.css';
 import {
   AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,

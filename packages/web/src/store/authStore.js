@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import { apiClient } from '../services/apiClient';
-export const useAuthStore = create()(persist((set, get) => ({
+export const useAuthStore = create()(persist((set) => ({
     user: null,
     accessToken: null,
     refreshToken: null,

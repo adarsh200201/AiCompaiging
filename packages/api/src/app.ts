@@ -13,6 +13,7 @@ import { analyticsRouter } from './controllers/analyticsController';
 import { templateRouter } from './controllers/templateController';
 import { webhookRouter } from './controllers/webhookController';
 import { logger } from './utils/logger';
+import { checkTokenBlacklist } from './middleware/auth';
 
 const app: Application = express();
 
@@ -39,6 +40,9 @@ app.use('/api', limiter);
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 app.use(compression());
+
+// Reject revoked access tokens before route handlers run
+app.use(checkTokenBlacklist);
 
 // Logging
 app.use(morgan('combined', {

@@ -1,4 +1,4 @@
-import { Bell, Search, Menu, LogOut, User } from 'lucide-react';
+import { Bell, Search, Menu, LogOut } from 'lucide-react';
 import { useAuthStore } from '../store/authStore';
 import styles from './TopBar.module.css';
 

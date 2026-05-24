@@ -126,6 +126,26 @@ export class CampaignService {
     return campaign;
   }
 
+  async resume(id: string, organizationId: string): Promise<Campaign> {
+    const campaign = await this.findById(id, organizationId);
+
+    if (campaign.status !== CampaignStatus.PAUSED) {
+      throw createError('Only paused campaigns can be resumed', 400, 'INVALID_STATUS');
+    }
+
+    campaign.status = CampaignStatus.RUNNING;
+    campaign.pausedAt = null!;
+    await this.campaignRepo.save(campaign);
+    await cacheDel(`campaign:${id}`);
+
+    await campaignQueue.add('execute-campaign', { campaignId: id }, {
+      attempts: 3,
+      backoff: { type: 'exponential', delay: 5000 },
+    });
+
+    return campaign;
+  }
+
   async getStats(id: string, organizationId: string): Promise<Record<string, number>> {
     const campaign = await this.findById(id, organizationId);
     return {
